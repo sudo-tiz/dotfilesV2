@@ -27,7 +27,7 @@ alias \
   bc="bc -ql" \
   mkd="mkdir -pv" \
   yt="yt-dlp --embed-metadata -i" \
-  yta="yt -x -f bestaudio/best" \
+  yta="yt -x -f bestaudio/best --audio-format mp3" \
   ffmpeg="ffmpeg -hide_banner"
 
 # Colorize commands when possible.
@@ -88,7 +88,6 @@ alias \
   mixxx="mixxx --settings-path ~/.config/mixxx" \
   wl="wl-copy" 
 old() { mv -- "$1" "$1.old"; }
-new(){ mv -- "${1}.old" "$1"; }
 bak() { cp -a -- "$1" "$1.bak"; }
 baktar() { tar -zcvf "${1}_$(date '+%Y-%m-%d_%H-%M').tar.gz" -- "$1"; }
 mdtemp() { cd -- "$(mktemp -d)"; }
@@ -238,7 +237,7 @@ ide() {
     if [[ -n "$TMUX" ]]; then
         tmux split-window -h -c "$dir" \
             "zsh -ic 'opc \"\$1\"' _ '$dir'" || return 1
-        exec nvim "$dir"
+        exec zsh -l
     else
         local name
         name="${dir#$HOME/}"
@@ -247,7 +246,7 @@ ide() {
             tmux attach -t "$name"
             return
         fi
-        tmux new-session -d -s "$name" -n main -c "$dir" "nvim '$dir'"
+        tmux new-session -d -s "$name" -n main -c "$dir" "zsh -l"
         tmux split-window -h -t "$name:main" -c "$dir" \
             "zsh -ic 'opc \"\$1\"' _ '$dir'"
         tmux select-pane -L -t "$name:main"
