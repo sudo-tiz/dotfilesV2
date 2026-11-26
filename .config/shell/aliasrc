@@ -81,10 +81,6 @@ alias \
   qute-clear="rm -rf ~/.local/share/qutebrowser/webengine; rm -rf ~/.cache/qutebrowser/webengine/" \
   mixxx="mixxx --settings-path ~/.config/mixxx" \
   wl="wl-copy" 
-old() { mv -- "$1" "$1.old"; }
-bak() { cp -a -- "$1" "$1.bak"; }
-baktar() { tar -zcvf "${1}_$(date '+%Y-%m-%d_%H-%M').tar.gz" -- "$1"; }
-mdtemp() { cd -- "$(mktemp -d)"; }
 
 # TMUX
 [ -x "$(command -v tmux)" ] && alias \
@@ -172,8 +168,7 @@ alias \
   gsiu="git submodule init && git submodule update" \
   gsur="git submodule update --remote" \
   gls='git ls-files' \
-  grao='git remote rm origin; git remote add origin' &&
-  gdi() { git diff --name-only -z --relative --diff-filter=d | xargs -0r bat --diff --; }
+  grao='git remote rm origin; git remote add origin'
 
 # VENV
 alias \
@@ -189,64 +184,9 @@ alias \
 
 # YAZI
 if command -v yazi >/dev/null 2>&1; then
-    yazi-cd() {
-        local tmp dir rc
-        tmp="$(mktemp)" || return 1
-        yazi --cwd-file "$tmp" "$@"
-        rc=$?
-        [[ -f "$tmp" ]] && dir="$(<"$tmp")"
-        rm -f -- "$tmp"
-        (( rc == 0 )) || return "$rc"
-        [[ -d "$dir" ]] && builtin cd -- "$dir"
-    }
     alias y='yazi-cd'
 fi
 
-# opencode 
-opc() {
-    local dir reply
-    dir="$(pwd -P)" || return 1
-
-    case "$dir" in
-        "$HOME/local"|"$HOME/local"/*|"$HOME/space"|"$HOME/space"/*|/tmp|/tmp/*) ;;
-        *)
-            printf 'Répertoire non autorisé : %s\nContinue ? [y/N] ' "$dir" >&2
-            read -r reply
-            [[ "$reply" == [yY] ]] || return 1
-            ;;
-    esac
-
-    if ! command -v firejail >/dev/null 2>&1; then
-        echo "Warning: Firejail unavailable"
-        command opencode "$dir"
-        return $?
-    fi
-    command firejail --quiet --caps.drop=all --private-tmp \
-        --read-write="$dir" opencode "$dir"
-}
-# Tmux nvim opencode IDE
-ide() {
-    local dir="${1:-.}"
-    dir="$(cd "$dir" && pwd -P)" || return 1
-    if [[ -n "$TMUX" ]]; then
-        tmux split-window -h -c "$dir" \
-            "zsh -l" || return 1
-        exec opc "$dir"
-    else
-        local name
-        name="${dir#$HOME/}"
-        name="${name//[^a-zA-Z0-9_-]/-}"
-        if tmux has-session -t "$name" 2>/dev/null; then
-            tmux attach -t "$name"
-            return
-        fi
-        tmux new-session -d -s "$name" -n main -c "$dir" "zsh -ic 'opc \"\$1\"' _ '$dir'"
-        tmux split-window -h -t "$name:main" -c "$dir" \
-            "zsh -l"
-        tmux select-pane -L -t "$name:main"
-        tmux attach -t "$name"
-    fi
-}
 alias i="ide"
 
 # VAAPI record with wf-recorder (need libva driver and wf-recorder)
@@ -255,56 +195,3 @@ alias i="ide"
 
 # Take a picture
 alias campic="ffmpeg -f v4l2 -i /dev/video0 -vframes 1 image.jpg"
-
-# PDF to JPG (need imagemagick)
-[ -x "$(command -v convert)" ] && pdftojpg() {
-  [ $# = 1 ] && convert -density 150 "$1" -quality 90 "$(echo $1 | sed s/.pdf/%03d.jpg/g)" || echo ERROR
-}
-
-# Cheatsheet for linux commands
-ch() { curl "https://cheat.sh/$1"; }
-
-# list path to other zsh shell opened
-lssh() {
-  ps -u "$USER" -o pid=,comm= |
-    awk '$2 == "zsh" { print $1 }' |
-    xargs -r pwdx |
-    sed 's/^[0-9][0-9]*: //' |
-    sort -u
-}
-
-# FZF
-if command -v fzf >/dev/null 2>&1; then
-  se() {
-    local file
-    file="$(find "$HOME/.local/bin" -type f -print | fzf)" || return
-    [[ -n "$file" ]] && "$EDITOR" "$file"
-  }
-
-  fcd() {
-    local dir
-    dir="$(find . -type d -not -path '*/.*' | fzf)" || return
-    [[ -n "$dir" ]] && builtin cd -- "$dir" && l
-  }
-
-  fv() {
-    local file
-    file="$(find . -type f -not -path '*/.*' | fzf)" || return
-    [[ -n "$file" ]] && nvim -- "$file"
-  }
-
-  cs() {
-    local dir
-    dir="$(lssh | fzf --select-1 --query "$1" --height=~50)" || return
-    [[ -n "$dir" ]] || return
-    print -S "cd -- ${(q)dir}"
-    builtin cd -- "$dir"
-  }
-fi
-
-# qrencode any file and print it
-if [ -x "$(command -v qrencode)" ] && [ -z "$(command -v qr)" ]; then
-    qr() {
-        local o; o=$(mktemp) && qrencode -r "$1" -o "$o" -t UTF8 && cat "$o";
-    }
-fi   
