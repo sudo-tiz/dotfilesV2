@@ -1,91 +1,112 @@
 #!/usr/bin/env python3
 
-import html
 import re
 import sys
+import textwrap
+import urllib.error
 import urllib.parse
 import urllib.request
+from html.parser import HTMLParser
 
-CYAN = '\x1b[36m'
-GREEN = '\x1b[32m'
-RED = '\x1b[31m'
-RESET = '\x1b[0m'
-YELLOW = '\x1b[33m'
+CYAN, GREEN, RED, RESET, YELLOW = '\x1b[36m', '\x1b[32m', '\x1b[31m', '\x1b[0m', '\x1b[33m'
 
 
-def explainsh():
-    cmd = urllib.parse.quote(' '.join(sys.argv[1:]))
-
-    res = get_url(f'https://explainshell.com/explain?cmd={cmd}')
-
-    if 'missing man page' in res.lower():
-        return missing_manpages(res)
-
-    params = re.findall(
-        r'<pre.*?>([\s\S]*?)</pre>', res, re.MULTILINE)
-    manpages = re.findall(
-        r'source manpages:\s*\n<a href="(.*?)">.*?</a>', res, re.MULTILINE)
-
-    results = []
-    results += map(parse_params, params)
-    results += map(parse_manpages, manpages)
-
-    print()
-    print('\n\n'.join(results))
+def clean(text):
+    return re.sub(r'\s+', ' ', text).strip()
 
 
-def print_help():
-    print(f'\n{RED}Usage: explainsh <command>{RESET}')
-    print('\nWrap <command> between single quotes if it contains')
-    print('special characters: ! " # $ & \' ( ) * ; < > ? [ \\ ] ` { | } ~')
+class ExplainPage(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.commands, self.help, self.manpages = [], {}, []
+        self.program = self.capture = None
+        self.kind = self.info = None
+        self.depth = self.skip = 0
+        self.text = []
+        self.sources = False
 
-    res = get_url('https://explainshell.com/')
-    res = res[res.index('<h3>examples</h3>'):]
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        classes = attrs.get('class', '').split()
+        if self.capture:
+            self.depth += 1
+            if self.skip:
+                self.skip += 1
+            elif self.kind == 'command' and tag == 'ul':
+                self.skip = 1
+            return
+        if tag == 'span' and 'command0' in classes:
+            self.begin('command', attrs.get('helpref'), 'unknown' in classes)
+        elif tag == 'div' and attrs.get('id', '').startswith('help-'):
+            self.begin('help', attrs['id'])
+        elif tag == 'span' and 'program-text' in classes:
+            self.begin('program')
+        elif tag == 'a' and self.sources and attrs.get('href'):
+            self.manpages.append(attrs['href'])
 
-    examples = re.findall(r'<li><a.*?>(.*?)</a></li>', res)
-    examples = list(map(wrap_with_quotes, examples))
+    def handle_endtag(self, tag):
+        if self.capture:
+            if self.skip:
+                self.skip -= 1
+            self.depth -= 1
+            if not self.depth:
+                value = clean(''.join(self.text))
+                if self.kind == 'command':
+                    self.commands.append((value, self.info[0], self.info[1]))
+                elif self.kind == 'help':
+                    self.help[self.info[0]] = value
+                else:
+                    self.program = value
+                self.capture = None
+            return
+        if tag == 'small':
+            self.sources = False
 
-    print(f'\nExamples:')
-    print('\n       explainsh '.join([''] + examples))
+    def handle_data(self, data):
+        if self.capture and not self.skip:
+            self.text.append(data)
+        if 'source manpages:' in data.lower():
+            self.sources = True
+
+    def begin(self, kind, *info):
+        self.capture, self.kind, self.info = True, kind, info
+        self.depth, self.skip, self.text = 1, 0, []
 
 
-def get_url(url: str) -> str:
+def fetch(url):
+    request = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
     try:
-        return html.unescape(urllib.request.urlopen(url).read().decode())
-    except:
-        print(f'\n{RED}Some error ocurred while fetching {url}{RESET}')
-        sys.exit(1)
-
-
-def parse_params(res: str) -> str:
-    res = res.replace('<u>', CYAN).replace('<b>', RED)
-    res = re.sub(r'<a.*?>', YELLOW, res)
-    return re.sub(r'</a>|</b>|</u>', RESET, res)
-
-
-def parse_manpages(res: str) -> str:
-    return GREEN + res + RESET
-
-
-def wrap_with_quotes(cmd: str) -> str:
-    if len(re.findall(r'[!"#\$&\'\(\)\*;<>\?\[\\\]`\{\|\}~]', cmd)) > 1:
-        cmd = "'" + cmd.replace("'", "''") + "'"
-
-    return cmd
-
-
-def missing_manpages(res: str):
-    program = re.findall(r'<span class="program-text">(.*?)</span>', res)[0]
-    print(f'\n{RED}MISSING MAN PAGE{RESET}')
-    print(f'\nNo man page found for {CYAN}{program}{RESET}.')
+        with urllib.request.urlopen(request, timeout=15) as response:
+            return response.read().decode('utf-8')
+    except (urllib.error.URLError, TimeoutError, UnicodeDecodeError) as error:
+        print(f'{RED}Could not fetch explainshell.com: {error}{RESET}', file=sys.stderr)
+        raise SystemExit(1)
 
 
 def main():
     if len(sys.argv) == 1:
-        print_help()
-        sys.exit(1)
+        print("Usage: explain '<command>'\nExample: explain 'ls -la'")
+        raise SystemExit(1)
 
-    explainsh()
+    query = urllib.parse.urlencode({'cmd': ' '.join(sys.argv[1:])})
+    page = ExplainPage()
+    page.feed(fetch(f'https://explainshell.com/explain?{query}'))
+
+    if page.program:
+        print(f'\n{RED}MISSING MAN PAGE{RESET}\n\nNo man page found for {CYAN}{page.program}{RESET}.')
+        return
+
+    for token, helpref, unknown in page.commands:
+        print(f'\n{CYAN}{token}{RESET}')
+        if helpref in page.help:
+            print(textwrap.fill(page.help[helpref], width=78, initial_indent='  ', subsequent_indent='  '))
+        elif unknown:
+            print(f'  {YELLOW}(unmatched){RESET}')
+
+    if page.manpages:
+        print(f'\n{GREEN}Man page: {page.manpages[0]}{RESET}')
+    elif not page.commands:
+        print(f'\n{RED}No explanations found for this command.{RESET}')
 
 
 if __name__ == '__main__':
