@@ -166,6 +166,16 @@ local function zoom(factor)
 	end
 end
 
+-- ── Copy/Paste  ────────────────────────────────────────────────────────
+for _, key in ipairs({ "C", "V" }) do
+    hl.bind("ALT + " .. key, function()
+        local w = hl.get_active_window()
+        if not (w and w.class == "foot") then
+            hl.dispatch(hl.dsp.send_shortcut({ mods = "CTRL", key = key }))
+        end
+    end, { non_consuming = true, description = "Copy and paste using alt modifier (except in " .. term .. ")"})
+end
+
 -- ── Applications ────────────────────────────────────────────────────────
 run("SUPER + D", ipc .. "panel-toggle launcher", "Toggle launcher")
 run("SUPER + X", term, "Open terminal")

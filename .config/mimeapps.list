@@ -1,11 +1,11 @@
 [Default Applications]
-x-scheme-handler/http=brave-browser.desktop
-x-scheme-handler/https=brave-browser.desktop
-text/html=nvim.desktop
+x-scheme-handler/http=librewolf.desktop
+x-scheme-handler/https=librewolf.desktop
+text/html=librewolf.desktop
 text/plain=nvim.desktop
 application/json=nvim.desktop
 application/xml=nvim.desktop
-application/xhtml+xml=nvim.desktop
+application/xhtml+xml=librewolf.desktop
 application/rss+xml=nvim.desktop
 audio/flac=mpv.desktop
 audio/ogg=mpv.desktop
@@ -24,3 +24,21 @@ message/rfc822=userapp-Thunderbird-K90AQ3.desktop
 x-scheme-handler/mid=userapp-Thunderbird-K90AQ3.desktop
 application/pdf=org.pwmt.zathura-pdf-poppler.desktop
 ory=yazi.desktop
+x-scheme-handler/chrome=librewolf.desktop
+application/x-extension-htm=librewolf.desktop
+application/x-extension-html=librewolf.desktop
+application/x-extension-shtml=librewolf.desktop
+application/x-extension-xhtml=librewolf.desktop
+application/x-extension-xht=librewolf.desktop
+
+[Added Associations]
+x-scheme-handler/http=librewolf.desktop;
+x-scheme-handler/https=librewolf.desktop;
+x-scheme-handler/chrome=librewolf.desktop;
+text/html=librewolf.desktop;
+application/x-extension-htm=librewolf.desktop;
+application/x-extension-html=librewolf.desktop;
+application/x-extension-shtml=librewolf.desktop;
+application/xhtml+xml=librewolf.desktop;
+application/x-extension-xhtml=librewolf.desktop;
+application/x-extension-xht=librewolf.desktop;
