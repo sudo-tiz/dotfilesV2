@@ -1,0 +1,5 @@
+#!/bin/sh
+
+bookmark_file="$HOME/notes/bookmarks.md"
+link="$(grep -v '^#' "$bookmark_file" | rofi -dmenu -i -l 50 -p 'Open link' | cut -d' ' -f1)"
+[ -n "$link" ] && wtype "$link"

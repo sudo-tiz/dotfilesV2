@@ -14,11 +14,6 @@ for command in mount umount updatedb su shutdown poweroff reboot isw; do
 done
 unset command
 
-se() {
-  cd ~/.local/bin
-  $EDITOR $(fzf)
-}
-
 # Verbosity and settings that you pretty much just always are going to want.
 alias \
   cp="cp -a" \
@@ -153,7 +148,6 @@ alias \
   g="git" \
   gd="git diff" \
   gds="git diff --staged" \
-  gdc="git diff --cached" \
   gcl='git clone' \
   gull='git pull' \
   gullp='git stash && git pull && git stash pop' \
@@ -178,8 +172,8 @@ alias \
   gsiu="git submodule init && git submodule update" \
   gsur="git submodule update --remote" \
   gls='git ls-files' \
-  grao='git remote rm origin; git remote add origin'  &&
-  gdi() { git diff --name-only --relative --diff-filter=d | xargs bat --diff; }
+  grao='git remote rm origin; git remote add origin' &&
+  gdi() { git diff --name-only -z --relative --diff-filter=d | xargs -0r bat --diff --; }
 
 # VENV
 alias \
@@ -195,15 +189,16 @@ alias \
 
 # YAZI
 if command -v yazi >/dev/null 2>&1; then
-    yazi-cd() (
-        local tmp dir
+    yazi-cd() {
+        local tmp dir rc
         tmp="$(mktemp)" || return 1
-        trap 'rm -f -- "$tmp"' EXIT HUP INT QUIT TERM
-        yazi --cwd-file "$tmp" "$@" || return
-        [[ -f "$tmp" ]] || return
-        dir="$(<"$tmp")"
-        [[ -d "$dir" ]] && cd -- "$dir"
-    )
+        yazi --cwd-file "$tmp" "$@"
+        rc=$?
+        [[ -f "$tmp" ]] && dir="$(<"$tmp")"
+        rm -f -- "$tmp"
+        (( rc == 0 )) || return "$rc"
+        [[ -d "$dir" ]] && builtin cd -- "$dir"
+    }
     alias y='yazi-cd'
 fi
 
@@ -254,10 +249,6 @@ ide() {
 }
 alias i="ide"
 
-# Micro to speaker
-[ -x "$(command -v pactl)" ] && alias \
-  micloopback='pactl unload-module module-loopback >/dev/null 2>&1 | grep Failed && pactl load-module module-loopback latency_msec=1'
-
 # VAAPI record with wf-recorder (need libva driver and wf-recorder)
 [ -x "$(command -v wf-recorder)" ] && alias \
   wf-recorder-vaapi="wf-recorder -c h264_vaapi -d /dev/dri/renderD128"
@@ -270,50 +261,46 @@ alias campic="ffmpeg -f v4l2 -i /dev/video0 -vframes 1 image.jpg"
   [ $# = 1 ] && convert -density 150 "$1" -quality 90 "$(echo $1 | sed s/.pdf/%03d.jpg/g)" || echo ERROR
 }
 
-[ -x "$(command -v wofi)" ] && alias \
-  dmenu='wofi -d'
-
 # Cheatsheet for linux commands
 ch() { curl "https://cheat.sh/$1"; }
 
-# FZF 
-if command -v fzf &>/dev/null; then
-  fcd() { cd "$(find . -type d -not -path '*/.*' | fzf)" && l; }
-  fv() { nvim "$(find . -type f -not -path '*/.*' | fzf)" }
-  #
-  # RUN THE COMMAND FROM HISTORY, USING FZF AS SELECTOR, ALTERNATIVE TO <C-R>
-  hf() {
-    cmd=$(history 0 | sort -nr | cut -c 8- | fzf -e --select-1 --no-sort --query "$1")
-    # push the command into the history
-    print -S $cmd
-    eval $cmd
-  }
-fi
-
 # list path to other zsh shell opened
 lssh() {
-  ps au |
-    awk '$11 == "/usr/bin/zsh" || $11 == "/usr/sbin/zsh" || $11 == "/bin/zsh" { print $2 }' |
-    xargs pwdx |
-    awk '{ print $2 }' |
-    sed -n "\|^${2}.*|p" |
-    sort -u |
-    nl
+  ps -u "$USER" -o pid=,comm= |
+    awk '$2 == "zsh" { print $1 }' |
+    xargs -r pwdx |
+    sed 's/^[0-9][0-9]*: //' |
+    sort -u
 }
-# cd to path of another shell, using fzf as selector
-cs() {
-  if command -v fzf &>/dev/null; then
-    cmd1=$(lssh | fzf --select-1 --query "$1" --height=~50 | cut -f 2)
-  else
-    echo "Select a shell to change directory to:"
-    lssh
-    read selection
-    cmd1=$(lssh | awk -v sel="$selection" 'NR == sel { print $2 }')
-  fi
-  cmd="cd $cmd1"
-  print -S $cmd
-  eval $cmd
-}
+
+# FZF
+if command -v fzf >/dev/null 2>&1; then
+  se() {
+    local file
+    file="$(find "$HOME/.local/bin" -type f -print | fzf)" || return
+    [[ -n "$file" ]] && "$EDITOR" "$file"
+  }
+
+  fcd() {
+    local dir
+    dir="$(find . -type d -not -path '*/.*' | fzf)" || return
+    [[ -n "$dir" ]] && builtin cd -- "$dir" && l
+  }
+
+  fv() {
+    local file
+    file="$(find . -type f -not -path '*/.*' | fzf)" || return
+    [[ -n "$file" ]] && nvim -- "$file"
+  }
+
+  cs() {
+    local dir
+    dir="$(lssh | fzf --select-1 --query "$1" --height=~50)" || return
+    [[ -n "$dir" ]] || return
+    print -S "cd -- ${(q)dir}"
+    builtin cd -- "$dir"
+  }
+fi
 
 # qrencode any file and print it
 if [ -x "$(command -v qrencode)" ] && [ -z "$(command -v qr)" ]; then
