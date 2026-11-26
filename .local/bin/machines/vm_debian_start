@@ -1,0 +1,14 @@
+#!/usr/bin/env sh
+
+qemu-system-x86_64 \
+    -enable-kvm -cpu host \
+    -smp 4 \
+    -m 4G \
+    -drive file=/home/$USER/.local/share/images/debian.qcow2,if=virtio,format=qcow2 \
+    -netdev user,id=net0,hostfwd=tcp::8443-:8443 \
+    -device virtio-net-pci,netdev=net0 \
+    -display gtk \
+    -vga virtio \
+    -device virtio-rng-pci \
+    -usb -device usb-tablet \
+    "$@"
